@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>每日記帳｜輕量離線支出帳本</title>
+  <meta name="description" content="專為 iPhone 設計的簡約離線每日記帳 PWA，支援快速數字鍵盤記帳、每日與每月支出總覽及 CSV／JSON 備份。">
+  <meta name="theme-color" content="#F6F6F3">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="每日記帳">
+  <meta name="format-detection" content="telephone=no">
+
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="64x64" href="./icons/favicon-64.png">
+  <link rel="stylesheet" href="./css/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 頂部標題列 -->
+    <header class="app-header">
+      <div class="header-inner">
+        <div class="header-brand">
+          <h1 class="app-title" id="pageTitle">每日記帳</h1>
+        </div>
+        <button type="button" class="today-chip" id="btnJumpToday" aria-label="返回本月與今天">
+          回到今天
+        </button>
+      </div>
+    </header>
+
+    <main class="app-main" id="appMain">
+      <!-- 檢視一：明細與總覽 -->
+      <section class="view active" id="viewLedger" aria-label="支出總覽與明細">
+        <!-- 月份切換列 -->
+        <div class="month-nav" role="group" aria-label="切換月份">
+          <button type="button" class="icon-btn" id="btnPrevMonth" aria-label="上一個月">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+          <span class="month-label" id="currentMonthLabel">2026年12月</span>
+          <button type="button" class="icon-btn" id="btnNextMonth" aria-label="下一個月">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+
+        <!-- 簡約總覽卡片 -->
+        <div class="summary-card">
+          <div class="summary-primary">
+            <span class="summary-label" id="summaryPrimaryLabel">本月總支出</span>
+            <div class="summary-amount" id="monthTotalAmount">HK$ 0.00</div>
+          </div>
+          <div class="summary-divider"></div>
+          <div class="summary-metrics">
+            <div class="metric-item">
+              <span class="metric-label">今日支出</span>
+              <span class="metric-value" id="todayTotalAmount">$0.00</span>
+            </div>
+            <div class="metric-sep"></div>
+            <div class="metric-item">
+              <span class="metric-label">本月日均</span>
+              <span class="metric-value" id="dailyAvgAmount">$0.00</span>
+            </div>
+            <div class="metric-sep"></div>
+            <div class="metric-item">
+              <span class="metric-label">本月筆數</span>
+              <span class="metric-value" id="monthCountValue">0 筆</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 範圍切換與搜尋 -->
+        <div class="controls-bar">
+          <div class="segmented" role="tablist" aria-label="顯示範圍">
+            <button type="button" role="tab" class="seg-btn active" id="segMonth" data-scope="month" aria-selected="true">本月</button>
+            <button type="button" role="tab" class="seg-btn" id="segToday" data-scope="today" aria-selected="false">今日</button>
+          </div>
+          <div class="search-wrap">
+            <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+              <circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.9"/>
+              <path d="M16 16l4.2 4.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+            </svg>
+            <input
+              type="search"
+              id="searchInput"
+              class="search-input"
+              placeholder="搜尋備註、分類或金額"
+              aria-label="搜尋支出紀錄"
+              autocomplete="off"
+              enterkeyhint="search"
+            >
+            <button type="button" class="search-clear hidden" id="btnClearSearch" aria-label="清除搜尋">
+              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+                <path d="M7 7l10 10M17 7L7 17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- 分類篩選列 -->
+        <div class="filter-strip" id="categoryFilterStrip" role="group" aria-label="分類篩選"></div>
+
+        <!-- 付款方式篩選列 -->
+        <div class="filter-strip filter-strip-subtle" id="paymentFilterStrip" role="group" aria-label="付款方式篩選"></div>
+
+        <!-- 篩選摘要提示 -->
+        <div class="filter-status hidden" id="filterStatus">
+          <span id="filterStatusText"></span>
+          <button type="button" class="text-btn" id="btnResetFilters">重設篩選</button>
+        </div>
+
+        <!-- 每日分組清單 -->
+        <div class="ledger-groups" id="ledgerGroups" aria-live="polite"></div>
+
+        <!-- 空狀態 -->
+        <div class="empty-state hidden" id="emptyState">
+          <div class="empty-icon-wrap" aria-hidden="true">
+            <svg viewBox="0 0 48 48" width="44" height="44">
+              <rect x="10" y="7" width="28" height="34" rx="5" fill="none" stroke="currentColor" stroke-width="2"/>
+              <path d="M17 17h14M17 24h14M17 31h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <p class="empty-title" id="emptyTitle">這個月還沒有支出紀錄</p>
+          <p class="empty-desc" id="emptyDesc">點擊下方「＋」按鈕，數秒內記下第一筆花費。</p>
+          <button type="button" class="btn-soft" id="btnEmptyAdd">新增第一筆支出</button>
+        </div>
+      </section>
+
+      <!-- 檢視二：設定與備份 -->
+      <section class="view" id="viewSettings" aria-label="設定與資料備份">
+        <div class="settings-section">
+          <h2 class="settings-heading">本機資料狀態</h2>
+          <div class="settings-card">
+            <div class="stat-row">
+              <span class="stat-label">已儲存紀錄</span>
+              <span class="stat-val" id="statRecordCount">0 筆</span>
+            </div>
+            <div class="row-divider"></div>
+            <div class="stat-row">
+              <span class="stat-label">估計佔用空間</span>
+              <span class="stat-val" id="statStorageSize">0 B</span>
+            </div>
+            <div class="row-divider"></div>
+            <div class="stat-row">
+              <span class="stat-label">記帳貨幣</span>
+              <span class="stat-val">港幣（HK$）</span>
+            </div>
+          </div>
+          <p class="settings-footnote">所有資料僅儲存於此裝置本機，不會上傳至任何伺服器。建議定期匯出備份，以防更換手機或清除瀏覽器資料時遺失。</p>
+        </div>
+
+        <div class="settings-section">
+          <h2 class="settings-heading">匯出與還原</h2>
+          <div class="settings-card">
+            <button type="button" class="action-row" id="btnExportJson">
+              <div class="action-text">
+                <span class="action-title">匯出 JSON 完整備份</span>
+                <span class="action-sub">用於日後還原或轉移至另一部 iPhone</span>
+              </div>
+              <svg class="action-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                <path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+            <div class="row-divider"></div>
+            <button type="button" class="action-row" id="btnExportCsv">
+              <div class="action-text">
+                <span class="action-title">匯出 CSV 試算表</span>
+                <span class="action-sub">支援 Excel／Numbers 正確顯示繁體中文</span>
+              </div>
+              <svg class="action-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                <path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+            <div class="row-divider"></div>
+            <button type="button" class="action-row" id="btnImportJson">
+              <div class="action-text">
+                <span class="action-title">匯入 JSON 備份檔</span>
+                <span class="action-sub">匯入前可預覽筆數並選擇合併或覆蓋</span>
+              </div>
+              <svg class="action-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                <path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+            <input type="file" id="importFileInput" accept=".json,application/json" class="sr-only">
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <h2 class="settings-heading">加入 iPhone 主畫面</h2>
+          <div class="settings-card guide-card">
+            <ol class="guide-list">
+              <li>在 iPhone 使用 <strong>Safari</strong> 開啟本頁網址。</li>
+              <li>點擊底部工具列的 <strong>分享</strong> 圖示（方格向上箭頭）。</li>
+              <li>向下滑動選 <strong>「加入主畫面」</strong>，再按 <strong>「新增」</strong>。</li>
+            </ol>
+            <p class="guide-note">完成後即可如一般 App 一樣全螢幕開啟，並支援離線記帳。</p>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <h2 class="settings-heading">危險區域</h2>
+          <div class="settings-card">
+            <button type="button" class="action-row action-danger" id="btnClearAll">
+              <div class="action-text">
+                <span class="action-title">清除所有記帳資料</span>
+                <span class="action-sub">操作無法復原，建議先匯出 JSON 備份</span>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <p class="app-version-note">每日記帳 · v1.0 · 本機離線優先 PWA</p>
+      </section>
+    </main>
+
+    <!-- 底部導覽列 -->
+    <nav class="bottom-nav" aria-label="主要導覽">
+      <div class="bottom-nav-inner">
+        <button type="button" class="nav-tab active" id="tabLedger" data-view="ledger" aria-current="page">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+            <rect x="4.5" y="3.5" width="15" height="17" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/>
+            <path d="M8.5 8.5h7M8.5 12.5h7M8.5 16.5h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+          <span>明細</span>
+        </button>
+
+        <button type="button" class="fab-add" id="btnOpenAdd" aria-label="新增支出">
+          <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+          </svg>
+        </button>
+
+        <button type="button" class="nav-tab" id="tabSettings" data-view="settings">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+            <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+          </svg>
+          <span>設定</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- 記帳／編輯 Bottom Sheet -->
+  <div class="sheet-backdrop hidden" id="expenseSheetBackdrop" aria-hidden="true">
+    <div class="sheet" id="expenseSheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <button type="button" class="sheet-cancel" id="btnCloseSheet">取消</button>
+        <h2 class="sheet-title" id="sheetTitle">新增支出</h2>
+        <button type="button" class="sheet-delete hidden" id="btnDeleteInSheet">刪除</button>
+        <span class="sheet-spacer" id="sheetHeaderSpacer"></span>
+      </div>
+
+      <div class="sheet-body">
+        <!-- 金額顯示 -->
+        <div class="amount-display" id="amountDisplayWrap" aria-live="polite">
+          <span class="amount-currency">HK$</span>
+          <span class="amount-value" id="amountDisplay">0</span>
+          <span class="amount-caret" aria-hidden="true"></span>
+        </div>
+
+        <!-- 分類網格 -->
+        <div class="category-grid" id="sheetCategoryGrid" role="radiogroup" aria-label="選擇分類"></div>
+
+        <!-- 付款方式 -->
+        <div class="payment-strip" id="sheetPaymentStrip" role="radiogroup" aria-label="選擇付款方式"></div>
+
+        <!-- 日期與備註 -->
+        <div class="meta-row">
+          <label class="date-pill" for="sheetDateInput">
+            <input type="date" id="sheetDateInput" class="date-input" aria-label="支出日期">
+          </label>
+          <input
+            type="text"
+            id="sheetNoteInput"
+            class="note-input"
+            placeholder="加入備註（選填）"
+            maxlength="80"
+            aria-label="備註"
+            autocomplete="off"
+            enterkeyhint="done"
+          >
+        </div>
+
+        <!-- 自訂數字鍵盤 -->
+        <div class="keypad" id="keypad" role="group" aria-label="金額數字鍵盤">
+          <button type="button" class="key-btn" data-key="1">1</button>
+          <button type="button" class="key-btn" data-key="2">2</button>
+          <button type="button" class="key-btn" data-key="3">3</button>
+          <button type="button" class="key-btn" data-key="4">4</button>
+          <button type="button" class="key-btn" data-key="5">5</button>
+          <button type="button" class="key-btn" data-key="6">6</button>
+          <button type="button" class="key-btn" data-key="7">7</button>
+          <button type="button" class="key-btn" data-key="8">8</button>
+          <button type="button" class="key-btn" data-key="9">9</button>
+          <button type="button" class="key-btn" data-key=".">.</button>
+          <button type="button" class="key-btn" data-key="0">0</button>
+          <button type="button" class="key-btn key-backspace" data-key="backspace" aria-label="退格">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <path d="M21 6H9l-6 6 6 6h12a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+              <path d="M12.5 9.5l5 5M17.5 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+
+        <button type="button" class="btn-primary btn-save" id="btnSaveExpense">儲存支出</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 確認／匯入對話框 -->
+  <div class="dialog-backdrop hidden" id="dialogBackdrop" aria-hidden="true">
+    <div class="dialog-card" role="alertdialog" aria-modal="true" aria-labelledby="dialogTitle" aria-describedby="dialogDesc">
+      <h2 class="dialog-title" id="dialogTitle"></h2>
+      <p class="dialog-desc" id="dialogDesc"></p>
+      <div class="dialog-actions" id="dialogActions"></div>
+    </div>
+  </div>
+
+  <!-- Toast 通知（含復原按鈕） -->
+  <div class="toast-region" aria-live="polite" aria-atomic="true">
+    <div class="toast hidden" id="toast">
+      <span class="toast-msg" id="toastMsg"></span>
+      <button type="button" class="toast-action hidden" id="toastAction">復原</button>
+    </div>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
