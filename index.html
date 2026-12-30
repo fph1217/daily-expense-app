@@ -34,15 +34,18 @@
     <main class="app-main" id="appMain">
       <!-- 檢視一：明細與總覽 -->
       <section class="view active" id="viewLedger" aria-label="支出總覽與明細">
-        <!-- 月份切換列 -->
-        <div class="month-nav" role="group" aria-label="切換月份">
-          <button type="button" class="icon-btn" id="btnPrevMonth" aria-label="上一個月">
+        <!-- 日期切換列 -->
+        <div class="month-nav" role="group" aria-label="切換日期">
+          <button type="button" class="icon-btn" id="btnPrevMonth" aria-label="前一天">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
               <path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
           </button>
-          <span class="month-label" id="currentMonthLabel">2026年12月</span>
-          <button type="button" class="icon-btn" id="btnNextMonth" aria-label="下一個月">
+          <label class="date-nav-trigger" for="headerDatePicker" aria-label="選擇日期">
+            <span class="month-label" id="currentMonthLabel">2026年12月28日（週一）</span>
+            <input type="date" id="headerDatePicker" class="header-date-input" aria-label="選擇要查看的日期">
+          </label>
+          <button type="button" class="icon-btn" id="btnNextMonth" aria-label="後一天">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
               <path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
@@ -58,7 +61,7 @@
           <div class="summary-divider"></div>
           <div class="summary-metrics">
             <div class="metric-item">
-              <span class="metric-label">今日支出</span>
+              <span class="metric-label" id="dayMetricLabel">今日支出</span>
               <span class="metric-value" id="todayTotalAmount">$0.00</span>
             </div>
             <div class="metric-sep"></div>

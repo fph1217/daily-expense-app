@@ -5,6 +5,8 @@ import {
   centsToAmount,
   formatCurrencyFromCents,
   isValidDateString,
+  shiftDate,
+  formatFullDateLabel,
   shiftMonth,
   formatMonthLabel,
   formatDateHeading,
@@ -33,6 +35,10 @@ test('日期驗證與月份切換正確', () => {
   assert.equal(isValidDateString('2026-02-29'), false); // 非閏年
   assert.equal(isValidDateString('2024-02-29'), true);  // 閏年
   assert.equal(isValidDateString('2026-13-01'), false);
+  assert.equal(shiftDate('2026-12-31', 1), '2027-01-01');
+  assert.equal(shiftDate('2027-01-01', -1), '2026-12-31');
+  assert.equal(shiftDate('2024-03-01', -1), '2024-02-29'); // 閏年
+  assert.equal(formatFullDateLabel('2026-12-28'), '2026年12月28日（週一）');
   assert.equal(shiftMonth('2026-12', 1), '2027-01');
   assert.equal(shiftMonth('2026-01', -1), '2025-12');
   assert.equal(formatMonthLabel('2026-12'), '2026年12月');

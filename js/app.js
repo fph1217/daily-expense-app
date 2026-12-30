@@ -11,7 +11,9 @@ import {
   formatCurrencyFromCents,
   formatLocalDate,
   formatLocalMonth,
-  shiftMonth,
+  isValidDateString,
+  shiftDate,
+  formatFullDateLabel,
   formatMonthLabel,
   formatDateHeading,
   escapeHtml,
@@ -38,6 +40,7 @@ import {
 const state = {
   expenses: [],
   activeView: 'ledger', // 'ledger' | 'settings'
+  selectedDate: formatLocalDate(),
   currentMonth: formatLocalMonth(),
   todayStr: formatLocalDate(),
   scope: 'month', // 'month' | 'today'
@@ -64,8 +67,8 @@ function cacheElements() {
   const ids = [
     'pageTitle', 'btnJumpToday',
     'viewLedger', 'viewSettings',
-    'btnPrevMonth', 'btnNextMonth', 'currentMonthLabel',
-    'summaryPrimaryLabel', 'monthTotalAmount', 'todayTotalAmount', 'dailyAvgAmount', 'monthCountValue',
+    'btnPrevMonth', 'btnNextMonth', 'currentMonthLabel', 'headerDatePicker',
+    'summaryPrimaryLabel', 'monthTotalAmount', 'dayMetricLabel', 'todayTotalAmount', 'dailyAvgAmount', 'monthCountValue',
     'segMonth', 'segToday',
     'searchInput', 'btnClearSearch',
     'categoryFilterStrip', 'paymentFilterStrip',
@@ -205,21 +208,32 @@ function renderSheetOptions() {
 
 function renderSummary() {
   const summary = computeMonthSummary(state.expenses, state.currentMonth, state.todayStr);
-  els.currentMonthLabel.textContent = formatMonthLabel(state.currentMonth);
+  const isTodaySelected = state.selectedDate === state.todayStr;
+  const selectedDayTotalCents = state.expenses.reduce(
+    (sum, item) => (item.date === state.selectedDate ? sum + toCents(item.amount) : sum),
+    0
+  );
+
+  els.currentMonthLabel.textContent = formatFullDateLabel(state.selectedDate);
+  els.headerDatePicker.value = state.selectedDate;
   els.monthTotalAmount.textContent = formatCurrencyFromCents(summary.monthTotalCents, { withCode: true });
-  els.todayTotalAmount.textContent = formatCurrencyFromCents(summary.todayTotalCents);
+  els.dayMetricLabel.textContent = isTodaySelected ? '今日支出' : '當日支出';
+  els.todayTotalAmount.textContent = formatCurrencyFromCents(selectedDayTotalCents);
   els.dailyAvgAmount.textContent = summary.elapsedDays > 0
     ? formatCurrencyFromCents(summary.dailyAverageCents)
     : '—';
   els.monthCountValue.textContent = `${summary.monthCount} 筆`;
 
-  const isCurrent = state.currentMonth === state.todayStr.slice(0, 7) && state.scope === 'month';
+  const isCurrent = isTodaySelected && state.scope === 'month';
   els.btnJumpToday.classList.toggle('is-current', isCurrent || state.activeView !== 'ledger');
 }
 
 function renderLedger() {
   renderSummary();
   renderFilterStrips();
+
+  const isTodaySelected = state.selectedDate === state.todayStr;
+  els.segToday.textContent = isTodaySelected ? '今日' : '當日';
 
   els.segMonth.classList.toggle('active', state.scope === 'month');
   els.segMonth.setAttribute('aria-selected', String(state.scope === 'month'));
@@ -230,7 +244,7 @@ function renderLedger() {
   const filtered = filterExpenses(state.expenses, {
     monthKey: state.currentMonth,
     scope: state.scope,
-    todayStr: state.todayStr,
+    todayStr: state.selectedDate,
     category: state.categoryFilter,
     paymentMethod: state.paymentFilter,
     query: state.searchQuery
@@ -258,9 +272,11 @@ function renderLedger() {
       els.btnEmptyAdd.textContent = '重設篩選條件';
       els.btnEmptyAdd.dataset.action = 'reset';
     } else if (state.scope === 'today') {
-      els.emptyTitle.textContent = '今天還沒有支出紀錄';
-      els.emptyDesc.textContent = '點擊下方「＋」按鈕，快速記下今日花費。';
-      els.btnEmptyAdd.textContent = '新增今日支出';
+      const heading = formatDateHeading(state.selectedDate, state.todayStr);
+      const dayLabel = isTodaySelected ? '今天' : `${heading.primary}`;
+      els.emptyTitle.textContent = `${dayLabel}還沒有支出紀錄`;
+      els.emptyDesc.textContent = `點擊下方「＋」按鈕，快速記下${isTodaySelected ? '今日' : '當日'}花費。`;
+      els.btnEmptyAdd.textContent = isTodaySelected ? '新增今日支出' : '新增當日支出';
       els.btnEmptyAdd.dataset.action = 'add';
     } else {
       els.emptyTitle.textContent = `${formatMonthLabel(state.currentMonth)}還沒有支出紀錄`;
@@ -350,9 +366,7 @@ function updateSheetAmountDisplay() {
 }
 
 function openAddSheet() {
-  const defaultDate = state.scope === 'today' || state.currentMonth === state.todayStr.slice(0, 7)
-    ? state.todayStr
-    : `${state.currentMonth}-01`;
+  const defaultDate = state.selectedDate || state.todayStr;
 
   state.sheet = {
     open: true,
@@ -455,10 +469,8 @@ function handleSaveExpense() {
       return;
     }
     state.expenses = res.expenses;
+    state.selectedDate = res.record.date;
     state.currentMonth = res.record.date.slice(0, 7);
-    if (state.scope === 'today' && res.record.date !== state.todayStr) {
-      state.scope = 'month';
-    }
     closeSheet();
     refreshActiveView();
     showToast('已更新支出紀錄');
@@ -471,10 +483,8 @@ function handleSaveExpense() {
     return;
   }
   state.expenses = res.expenses;
+  state.selectedDate = res.record.date;
   state.currentMonth = res.record.date.slice(0, 7);
-  if (state.scope === 'today' && res.record.date !== state.todayStr) {
-    state.scope = 'month';
-  }
   closeSheet();
   if (state.activeView !== 'ledger') {
     switchView('ledger');
@@ -658,20 +668,29 @@ function bindEvents() {
 
   els.btnJumpToday.addEventListener('click', () => {
     state.todayStr = formatLocalDate();
+    state.selectedDate = state.todayStr;
     state.currentMonth = state.todayStr.slice(0, 7);
     state.scope = 'month';
     renderLedger();
   });
 
   els.btnPrevMonth.addEventListener('click', () => {
-    state.currentMonth = shiftMonth(state.currentMonth, -1);
-    state.scope = 'month';
+    state.selectedDate = shiftDate(state.selectedDate, -1);
+    state.currentMonth = state.selectedDate.slice(0, 7);
     renderLedger();
   });
 
   els.btnNextMonth.addEventListener('click', () => {
-    state.currentMonth = shiftMonth(state.currentMonth, 1);
-    state.scope = 'month';
+    state.selectedDate = shiftDate(state.selectedDate, 1);
+    state.currentMonth = state.selectedDate.slice(0, 7);
+    renderLedger();
+  });
+
+  els.headerDatePicker.addEventListener('change', () => {
+    const picked = els.headerDatePicker.value;
+    if (!isValidDateString(picked)) return;
+    state.selectedDate = picked;
+    state.currentMonth = picked.slice(0, 7);
     renderLedger();
   });
 
@@ -681,8 +700,6 @@ function bindEvents() {
   });
 
   els.segToday.addEventListener('click', () => {
-    state.todayStr = formatLocalDate();
-    state.currentMonth = state.todayStr.slice(0, 7);
     state.scope = 'today';
     renderLedger();
   });
@@ -822,7 +839,12 @@ function bindEvents() {
     if (document.visibilityState === 'visible') {
       const latestToday = formatLocalDate();
       if (latestToday !== state.todayStr) {
+        const wasOnToday = state.selectedDate === state.todayStr;
         state.todayStr = latestToday;
+        if (wasOnToday) {
+          state.selectedDate = latestToday;
+          state.currentMonth = latestToday.slice(0, 7);
+        }
         refreshActiveView();
       }
     }
@@ -842,6 +864,7 @@ function registerServiceWorker() {
 function init() {
   cacheElements();
   state.todayStr = formatLocalDate();
+  state.selectedDate = state.todayStr;
   state.currentMonth = state.todayStr.slice(0, 7);
   state.expenses = loadExpenses();
 

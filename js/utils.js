@@ -112,6 +112,23 @@ export function formatMonthLabel(monthKey) {
   return `${y}年${m}月`;
 }
 
+export function shiftDate(dateStr, deltaDays) {
+  if (!isValidDateString(dateStr)) return formatLocalDate();
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(y, m - 1, d + deltaDays);
+  return formatLocalDate(dt);
+}
+
+export function formatFullDateLabel(dateStr) {
+  if (!isValidDateString(dateStr)) return dateStr;
+  const dt = parseLocalDate(dateStr);
+  const y = dt.getFullYear();
+  const m = dt.getMonth() + 1;
+  const d = dt.getDate();
+  const weekday = WEEKDAYS_ZH[dt.getDay()];
+  return `${y}年${m}月${d}日（週${weekday}）`;
+}
+
 export function getDaysInMonth(monthKey) {
   if (!isValidMonthString(monthKey)) return 30;
   const [y, m] = monthKey.split('-').map(Number);
